@@ -14,16 +14,11 @@ import 'package:immich_mobile/widgets/settings/notification_setting.dart';
 import 'package:immich_mobile/widgets/settings/preference_settings/preference_setting.dart';
 
 enum SettingSection {
-  advanced(
+/*   advanced(
     'advanced',
     Icons.build_outlined,
     "advanced_settings_tile_subtitle",
-  ),
-  assetViewer(
-    'asset_viewer_settings_title',
-    Icons.image_outlined,
-    "asset_viewer_settings_subtitle",
-  ),
+  ), */
   backup(
     'backup_controller_page_backup',
     Icons.cloud_upload_outlined,
@@ -34,11 +29,11 @@ enum SettingSection {
     Icons.language,
     "setting_languages_subtitle",
   ),
-  networking(
+/*   networking(
     'networking_settings',
     Icons.wifi,
     "networking_subtitle",
-  ),
+  ), */
   notifications(
     'notifications',
     Icons.notifications_none_rounded,
@@ -48,6 +43,11 @@ enum SettingSection {
     'preferences_settings_title',
     Icons.interests_outlined,
     "preferences_settings_subtitle",
+  ),
+    assetViewer(
+    'asset_viewer_settings_title',
+    Icons.image_outlined,
+    "asset_viewer_settings_subtitle",
   ),
   timeline(
     'asset_list_settings_title',
@@ -60,11 +60,11 @@ enum SettingSection {
   final IconData icon;
 
   Widget get widget => switch (this) {
-        SettingSection.advanced => const AdvancedSettings(),
+     //   SettingSection.advanced => const AdvancedSettings(),
         SettingSection.assetViewer => const AssetViewerSettings(),
         SettingSection.backup => const BackupSettings(),
         SettingSection.languages => const LanguageSettings(),
-        SettingSection.networking => const NetworkingSettings(),
+      //  SettingSection.networking => const NetworkingSettings(),
         SettingSection.notifications => const NotificationSetting(),
         SettingSection.preferences => const PreferenceSetting(),
         SettingSection.timeline => const AssetListSettings(),

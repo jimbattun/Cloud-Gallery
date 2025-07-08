@@ -22,9 +22,9 @@ if (flutterVersionName == null) {
 }
 
 def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file('key.properties')
+def keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
-  keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
 android {
@@ -46,7 +46,7 @@ android {
   }
 
   defaultConfig {
-    applicationId "app.alextran.immich"
+    applicationId "app.myclick.gallery"
     minSdkVersion 26
     targetSdkVersion 35
     versionCode flutterVersionCode.toInteger()
@@ -54,15 +54,11 @@ android {
   }
 
   signingConfigs {
-    release {
-      def keyAliasVal = System.getenv("ALIAS")
-      def keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
-      def storePasswordVal = System.getenv("ANDROID_STORE_PASSWORD")
-
-      keyAlias keyAliasVal ? keyAliasVal : keystoreProperties['keyAlias']
-      keyPassword keyPasswordVal ? keyPasswordVal : keystoreProperties['keyPassword']
-      storeFile file("../key.jks") ? file("../key.jks") : file(keystoreProperties['storeFile'])
-      storePassword storePasswordVal ? storePasswordVal : keystoreProperties['storePassword']
+      release {
+        storeFile file(keystoreProperties['storeFile'])
+        storePassword keystoreProperties['storePassword']
+        keyAlias keystoreProperties['keyAlias']
+        keyPassword keystoreProperties['keyPassword']
     }
   }
 
@@ -73,7 +69,9 @@ android {
     }
 
     release {
-      signingConfig signingConfigs.release
+        signingConfig signingConfigs.release
+        shrinkResources false
+        minifyEnabled false
     }
   }
   namespace 'app.alextran.immich'

@@ -23,9 +23,9 @@ class LocalNotificationService {
   static const manualUploadNotificationID = 4;
   static const manualUploadDetailedNotificationID = 5;
   static const manualUploadChannelName = 'Manual Asset Upload';
-  static const manualUploadChannelID = 'immich/manualUpload';
+  static const manualUploadChannelID = 'CloudGallery/manualUpload';
   static const manualUploadChannelNameDetailed = 'Manual Asset Upload Detailed';
-  static const manualUploadDetailedChannelID = 'immich/manualUploadDetailed';
+  static const manualUploadDetailedChannelID = 'CloudGallery/manualUploadDetailed';
   static const cancelUploadActionID = 'cancel_upload';
 
   Future<void> setup() async {

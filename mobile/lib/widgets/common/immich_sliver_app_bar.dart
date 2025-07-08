@@ -153,8 +153,7 @@ class _ProfileIndicator extends ConsumerWidget {
         ),
         backgroundColor: Colors.transparent,
         alignment: Alignment.bottomRight,
-        isLabelVisible: serverInfoState.isVersionMismatch ||
-            ((user?.isAdmin ?? false) && serverInfoState.isNewReleaseAvailable),
+        isLabelVisible: false,
         offset: const Offset(-2, -12),
         child: user == null
             ? const Icon(

@@ -331,8 +331,8 @@ class BackupControllerPage extends HookConsumerWidget {
                             ? "..."
                             : "${max(0, backupState.allUniqueAssets.length - backupState.selectedAlbumsBackupAssetsIds.length)}",
                       ),
-                      const Divider(),
-                      const CurrentUploadingAssetInfoBox(),
+                     // const Divider(),
+                     // const CurrentUploadingAssetInfoBox(),
                       if (!hasExclusiveAccess) buildBackgroundBackupInfo(),
                       buildBackupButton(),
                     ]

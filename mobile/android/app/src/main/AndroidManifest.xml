@@ -25,7 +25,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
-  <application android:label="Immich" android:name=".ImmichApp" android:usesCleartextTraffic="true"
+  <application android:label="Cloud Gallery" android:name=".CloudGalleryApp" android:usesCleartextTraffic="true"
     android:icon="@mipmap/ic_launcher" android:requestLegacyExternalStorage="true"
     android:largeHeap="true" android:enableOnBackInvokedCallback="false">
 
@@ -65,13 +65,13 @@
 
       <!--TODO:
       Add this filter if you want to handle shared images-->
-      <intent-filter android:label="Upload to Immich">
+      <intent-filter android:label="Upload to Cloud Gallery">
         <action android:name="android.intent.action.SEND" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="image/*" />
       </intent-filter>
 
-      <intent-filter android:label="Upload to Immich">
+      <intent-filter android:label="Upload to Cloud Gallery">
         <action android:name="android.intent.action.SEND_MULTIPLE" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="image/*" />
@@ -79,12 +79,12 @@
 
       <!--TODO:
       Add this filter if you want to handle shared videos-->
-      <intent-filter android:label="Upload to Immich">
+      <intent-filter android:label="Upload to Cloud Gallery">
         <action android:name="android.intent.action.SEND" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="video/*" />
       </intent-filter>
-      <intent-filter android:label="Upload to Immich">
+      <intent-filter android:label="Upload to Cloud Gallery">
         <action android:name="android.intent.action.SEND_MULTIPLE" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="video/*" />
@@ -95,7 +95,7 @@
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="immich" />
+        <data android:scheme="cloudgallery" />
       </intent-filter>
 
       <!-- my.immich.app deep link -->
@@ -107,16 +107,16 @@
           <data android:scheme="https" />
 
           <data
-              android:host="my.immich.app"
+              android:host="my.cloudgallery.app"
               android:path="/" />
           <data
-              android:host="my.immich.app"
+              android:host="my.cloudgallery.app"
               android:pathPrefix="/albums/" />
           <data
-              android:host="my.immich.app"
+              android:host="my.cloudgallery.app"
               android:pathPrefix="/memories/" />
           <data
-              android:host="my.immich.app"
+              android:host="my.cloudgallery.app"
               android:pathPrefix="/photos/" />
       </intent-filter>
     </activity>
@@ -129,7 +129,7 @@
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="app.immich" android:pathPrefix="/oauth-callback" />
+        <data android:scheme="app.cloudgallery" android:pathPrefix="/oauth-callback" />
       </intent-filter>
     </activity>
     <!-- Don't delete the meta-data below.

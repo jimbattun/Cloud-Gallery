@@ -19,252 +19,222 @@ import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_server_info.
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Диалог, раскрывающийся из AppBar: профиль, сервер и хранение.
 class ImmichAppBarDialog extends HookConsumerWidget {
   const ImmichAppBarDialog({super.key});
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(localeProvider);
-    BackUpState backupState = ref.watch(backupProvider);
-    final theme = context.themeData;
-    bool isHorizontal = !context.isMobile;
-    final horizontalPadding = isHorizontal ? 100.0 : 20.0;
-    final user = ref.watch(currentUserProvider);
-    final isLoggingOut = useState(false);
+  // ──────────────────────────────────────────────────────────────
+  // КРУГОВОЙ ИНДИКАТОР (оранжевый, фиксированный)
+  // ──────────────────────────────────────────────────────────────
+  Widget _buildQuotaProgress(
+    BuildContext context,
+    double percentage,
+    String used,
+    String total,
+  ) {
+    final percentInt = (percentage * 100).clamp(0, 100).round();
+    const fillColor = Colors.orange; // всегда оранжевый
 
-    useEffect(
-      () {
-        ref.read(backupProvider.notifier).updateDiskInfo();
-        ref.read(currentUserProvider.notifier).refresh();
-        return null;
-      },
-      [],
-    );
-
-    buildTopRow() {
-      return Stack(
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Align(
-            alignment: Alignment.topLeft,
-            child: InkWell(
-              onTap: () => context.pop(),
-              child: const Icon(
-                Icons.close,
-                size: 20,
-              ),
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: percentage.clamp(0.0, 1.0),
+                  strokeWidth: 6,
+                  valueColor: const AlwaysStoppedAnimation(fillColor),
+                  backgroundColor: fillColor.withOpacity(0.15),
+                ),
+                Text(
+                  '$percentInt%',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: fillColor,
+                  ),
+                ),
+              ],
             ),
           ),
-          Center(
-            child: Image.asset(
-              context.isDarkTheme
-                  ? 'assets/immich-text-dark.png'
-                  : 'assets/immich-text-light.png',
-              height: 16,
+          const SizedBox(width: 12),
+          Flexible(
+            child: const Text('backup_controller_page_storage_format').tr(
+              namedArgs: {
+                'used': used,
+                'total': total,
+              },
             ),
           ),
         ],
-      );
-    }
+      ),
+    );
+  }
 
-    buildActionButton(
+  // ──────────────────────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // провайдеры
+    ref.watch(localeProvider);
+    final BackUpState backupState = ref.watch(backupProvider);
+    final user = ref.watch(currentUserProvider);
+
+    // UI helpers
+    final bool isHorizontal = !context.isMobile;
+    final double horizontalPadding = isHorizontal ? 100.0 : 20.0;
+    final isLoggingOut = useState(false);
+    final showExpiredWarning = useState(false);
+
+    // side-effects: запрашиваем свежие данные
+    useEffect(() {
+      ref.read(backupProvider.notifier).updateDiskInfo();
+      ref.read(currentUserProvider.notifier).refresh();
+      return null;
+    }, const []);
+
+    // логика истечения квоты + задержка 500 мс
+    final bool quotaExpiredGlobal = (user?.quotaSizeInBytes ?? 0) == 0;
+    useEffect(() {
+      if (quotaExpiredGlobal) {
+        bool mounted = true;
+        Future.delayed(const Duration(milliseconds: 500)).then((_) {
+          if (mounted) showExpiredWarning.value = true;
+        });
+        return () => mounted = false;
+      } else {
+        showExpiredWarning.value = false;
+      }
+      return null;
+    }, [quotaExpiredGlobal]);
+
+    // ─────────── маленькие билдер-функции ───────────
+    Widget buildTopRow() => Align(
+          alignment: Alignment.topLeft,
+          child: InkWell(
+            onTap: () => context.pop(),
+            child: const Icon(Icons.close, size: 20),
+          ),
+        );
+
+    Widget buildActionButton(
       IconData icon,
       String text,
-      Function() onTap, {
+      VoidCallback onTap, {
       Widget? trailing,
-    }) {
-      return ListTile(
-        dense: true,
-        visualDensity: VisualDensity.standard,
-        contentPadding: const EdgeInsets.only(left: 30, right: 30),
-        minLeadingWidth: 40,
-        leading: SizedBox(
-          child: Icon(
-            icon,
-            color: theme.textTheme.labelLarge?.color?.withAlpha(250),
-            size: 20,
-          ),
-        ),
-        title: Text(
-          text,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.textTheme.labelLarge?.color?.withAlpha(250),
-          ),
-        ).tr(),
-        onTap: onTap,
-        trailing: trailing,
-      );
-    }
+    }) => ListTile(
+          dense: true,
+          visualDensity: VisualDensity.standard,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 30),
+          minLeadingWidth: 40,
+          leading: Icon(icon, size: 20, color: context.textTheme.labelLarge?.color?.withAlpha(250)),
+          title: Text(text, style: context.textTheme.labelLarge?.copyWith(color: context.textTheme.labelLarge?.color?.withAlpha(250))).tr(),
+          onTap: onTap,
+          trailing: trailing,
+        );
 
-    buildSettingButton() {
-      return buildActionButton(
-        Icons.settings_outlined,
-        "settings",
-        () => context.pushRoute(const SettingsRoute()),
-      );
-    }
+    Widget buildSettingButton() => buildActionButton(
+          Icons.settings_outlined,
+          'settings',
+          () => context.pushRoute(const SettingsRoute()),
+        );
 
-    buildAppLogButton() {
-      return buildActionButton(
-        Icons.assignment_outlined,
-        "profile_drawer_app_logs",
-        () => context.pushRoute(const AppLogRoute()),
-      );
-    }
-
-    buildSignOutButton() {
-      return buildActionButton(
-        Icons.logout_rounded,
-        "sign_out",
-        () async {
-          if (isLoggingOut.value) {
-            return;
-          }
-
-          showDialog(
-            context: context,
-            builder: (BuildContext ctx) {
-              return ConfirmDialog(
-                title: "app_bar_signout_dialog_title",
-                content: "app_bar_signout_dialog_content",
-                ok: "yes",
+    Widget buildSignOutButton() => buildActionButton(
+          Icons.logout_rounded,
+          'sign_out',
+          () async {
+            if (isLoggingOut.value) return;
+            showDialog(
+              context: context,
+              builder: (_) => ConfirmDialog(
+                title: 'app_bar_signout_dialog_title',
+                content: 'app_bar_signout_dialog_content',
+                ok: 'yes',
                 onOk: () async {
                   isLoggingOut.value = true;
-                  await ref
-                      .read(authProvider.notifier)
-                      .logout()
-                      .whenComplete(() => isLoggingOut.value = false);
-
+                  await ref.read(authProvider.notifier).logout().whenComplete(() => isLoggingOut.value = false);
                   ref.read(manualUploadProvider.notifier).cancelBackup();
                   ref.read(backupProvider.notifier).cancelBackup();
                   ref.read(assetProvider.notifier).clearAllAssets();
                   ref.read(websocketProvider.notifier).disconnect();
                   context.replaceRoute(const LoginRoute());
                 },
-              );
-            },
-          );
-        },
-        trailing: isLoggingOut.value
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : null,
-      );
-    }
+              ),
+            );
+          },
+          trailing: isLoggingOut.value
+              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : null,
+        );
 
     Widget buildStorageInformation() {
-      var percentage = backupState.serverInfo.diskUsagePercentage / 100;
-      var usedDiskSpace = backupState.serverInfo.diskUse;
-      var totalDiskSpace = backupState.serverInfo.diskSize;
+      // данные сервера
+      double percentage = backupState.serverInfo.diskUsagePercentage / 100;
+      String usedDiskSpace = backupState.serverInfo.diskUse;
+      String totalDiskSpace = backupState.serverInfo.diskSize;
 
-      if (user != null && user.hasQuota) {
-        usedDiskSpace = formatBytes(user.quotaUsageInBytes);
-        totalDiskSpace = formatBytes(user.quotaSizeInBytes);
-        percentage = user.quotaUsageInBytes / user.quotaSizeInBytes;
+      // данные пользователя, если есть квота
+      if (user != null) {
+        final int size = user.quotaSizeInBytes ?? 0;
+        final int used = user.quotaUsageInBytes ?? 0;
+        usedDiskSpace = formatBytes(used);
+        totalDiskSpace = formatBytes(size);
+        percentage = size == 0 ? 0 : used / size;
+      }
+
+      // выбираем subtitle, чтобы UI не дёргался
+      Widget subtitleWidget;
+      if (quotaExpiredGlobal) {
+        subtitleWidget = showExpiredWarning.value
+            ? Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'subscription_expired'.tr(),
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colorScheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              )
+            : const SizedBox(height: 56); // placeholder
+      } else {
+        subtitleWidget = _buildQuotaProgress(context, percentage, usedDiskSpace, totalDiskSpace);
       }
 
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(
-            color: context.colorScheme.surface,
-          ),
+          decoration: BoxDecoration(color: context.colorScheme.surface),
           child: ListTile(
             minLeadingWidth: 50,
             leading: Icon(
-              Icons.storage_rounded,
-              color: theme.primaryColor,
+              Icons.cloud_outlined,
+              color: context.isDarkTheme ? Colors.white : Colors.black,
             ),
             title: Text(
-              "backup_controller_page_server_storage",
-              style: context.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
+              'backup_controller_page_server_storage',
+              style: context.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w500),
             ).tr(),
-            isThreeLine: true,
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: LinearProgressIndicator(
-                      minHeight: 10.0,
-                      value: percentage,
-                      borderRadius:
-                          const BorderRadius.all(Radius.circular(10.0)),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12.0),
-                    child:
-                        const Text('backup_controller_page_storage_format').tr(
-                      namedArgs: {
-                        'used': usedDiskSpace,
-                        'total': totalDiskSpace,
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            isThreeLine: false,
+            subtitle: subtitleWidget,
           ),
         ),
       );
     }
 
-    buildFooter() {
-      return Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 20),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            InkWell(
-              onTap: () {
-                context.pop();
-                launchUrl(
-                  Uri.parse('https://immich.app'),
-                  mode: LaunchMode.externalApplication,
-                );
-              },
-              child: Text(
-                "documentation",
-                style: context.textTheme.bodySmall,
-              ).tr(),
-            ),
-            const SizedBox(
-              width: 20,
-              child: Text(
-                "•",
-                textAlign: TextAlign.center,
-              ),
-            ),
-            InkWell(
-              onTap: () {
-                context.pop();
-                launchUrl(
-                  Uri.parse('https://github.com/immich-app/immich'),
-                  mode: LaunchMode.externalApplication,
-                );
-              },
-              child: Text(
-                "profile_drawer_github",
-                style: context.textTheme.bodySmall,
-              ).tr(),
-            ),
-          ],
-        ),
-      );
-    }
+    Widget buildFooter() => const Padding(padding: EdgeInsets.only(top: 10, bottom: 10));
 
+    // ─────────── диалог ───────────
     return Dismissible(
+      key: const Key('app_bar_dialog'),
       behavior: HitTestBehavior.translucent,
       direction: DismissDirection.down,
       onDismissed: (_) => context.pop(),
-      key: const Key('app_bar_dialog'),
       child: Dialog(
         clipBehavior: Clip.hardEdge,
         alignment: Alignment.topCenter,
@@ -275,28 +245,20 @@ class ImmichAppBarDialog extends HookConsumerWidget {
           bottom: isHorizontal ? 20 : 100,
         ),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(
-            Radius.circular(20),
-          ),
+          borderRadius: BorderRadius.all(Radius.circular(30)),
         ),
-        child: SizedBox(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  child: buildTopRow(),
-                ),
-                const AppBarProfileInfoBox(),
-                buildStorageInformation(),
-                const AppBarServerInfo(),
-                buildAppLogButton(),
-                buildSettingButton(),
-                buildSignOutButton(),
-                buildFooter(),
-              ],
-            ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(padding: const EdgeInsets.all(20), child: buildTopRow()),
+              const AppBarProfileInfoBox(),
+              buildStorageInformation(),
+              const AppBarServerInfo(),
+              buildSettingButton(),
+              buildSignOutButton(),
+              buildFooter(),
+            ],
           ),
         ),
       ),

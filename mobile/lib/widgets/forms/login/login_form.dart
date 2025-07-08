@@ -1,203 +1,100 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:crypto/crypto.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
-import 'package:fluttertoast/fluttertoast.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:logging/logging.dart';
+
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
-import 'package:immich_mobile/providers/backup/backup.provider.dart';
-import 'package:immich_mobile/providers/gallery_permission.provider.dart';
-import 'package:immich_mobile/providers/oauth.provider.dart';
-import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
-import 'package:immich_mobile/utils/provider_utils.dart';
-import 'package:immich_mobile/utils/url_helper.dart';
-import 'package:immich_mobile/utils/version_compatibility.dart';
-import 'package:immich_mobile/widgets/common/immich_logo.dart';
-import 'package:immich_mobile/widgets/common/immich_title_text.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
-import 'package:immich_mobile/widgets/forms/login/email_input.dart';
 import 'package:immich_mobile/widgets/forms/login/loading_icon.dart';
-import 'package:immich_mobile/widgets/forms/login/login_button.dart';
-import 'package:immich_mobile/widgets/forms/login/o_auth_login_button.dart';
-import 'package:immich_mobile/widgets/forms/login/password_input.dart';
-import 'package:immich_mobile/widgets/forms/login/server_endpoint_input.dart';
-import 'package:logging/logging.dart';
-import 'package:openapi/api.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:permission_handler/permission_handler.dart';
+
+InputDecoration roundedInputDecoration(String label) {
+  return InputDecoration(
+    labelText: label,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(30),
+    ),
+  );
+}
+
+class CustomStyledButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final String label;
+  final bool isLoading;
+
+  const CustomStyledButton({
+    super.key,
+    required this.onPressed,
+    required this.label,
+    this.isLoading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: SizedBox(
+        width: double.infinity,
+        height: 65,
+        child: ElevatedButton(
+          onPressed: isLoading ? null : onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color.fromRGBO(255, 75, 34, 1),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(52),
+            ),
+            elevation: 0,
+            padding: EdgeInsets.zero,
+          ),
+          child: isLoading
+              ? const LoadingIcon()
+              : Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
 
 class LoginForm extends HookConsumerWidget {
   LoginForm({super.key});
-
   final log = Logger('LoginForm');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final emailController =
-        useTextEditingController.fromValue(TextEditingValue.empty);
-    final passwordController =
-        useTextEditingController.fromValue(TextEditingValue.empty);
-    final serverEndpointController =
-        useTextEditingController.fromValue(TextEditingValue.empty);
+    final emailController = useTextEditingController();
+    final passwordController = useTextEditingController();
     final emailFocusNode = useFocusNode();
     final passwordFocusNode = useFocusNode();
-    final serverEndpointFocusNode = useFocusNode();
-    final isLoading = useState<bool>(false);
-    final isLoadingServer = useState<bool>(false);
-    final isOauthEnable = useState<bool>(false);
-    final isPasswordLoginEnable = useState<bool>(false);
-    final oAuthButtonLabel = useState<String>('OAuth');
-    final logoAnimationController = useAnimationController(
-      duration: const Duration(seconds: 60),
-    )..repeat();
-    final serverInfo = ref.watch(serverInfoProvider);
-    final warningMessage = useState<String?>(null);
-    final loginFormKey = GlobalKey<FormState>();
-    final ValueNotifier<String?> serverEndpoint = useState<String?>(null);
+    final isLoading = useState(false);
 
-    checkVersionMismatch() async {
-      try {
-        final packageInfo = await PackageInfo.fromPlatform();
-        final appVersion = packageInfo.version;
-        final appMajorVersion = int.parse(appVersion.split('.')[0]);
-        final appMinorVersion = int.parse(appVersion.split('.')[1]);
-        final serverMajorVersion = serverInfo.serverVersion.major;
-        final serverMinorVersion = serverInfo.serverVersion.minor;
-
-        warningMessage.value = getVersionCompatibilityMessage(
-          appMajorVersion,
-          appMinorVersion,
-          serverMajorVersion,
-          serverMinorVersion,
-        );
-      } catch (error) {
-        warningMessage.value = 'Error checking version compatibility';
-      }
-    }
-
-    /// Fetch the server login credential and enables oAuth login if necessary
-    /// Returns true if successful, false otherwise
-    Future<void> getServerAuthSettings() async {
-      final sanitizeServerUrl = sanitizeUrl(serverEndpointController.text);
-      final serverUrl = punycodeEncodeUrl(sanitizeServerUrl);
-
-      // Guard empty URL
-      if (serverUrl.isEmpty) {
-        ImmichToast.show(
-          context: context,
-          msg: "login_form_server_empty".tr(),
-          toastType: ToastType.error,
-        );
-      }
-
-      try {
-        isLoadingServer.value = true;
-        final endpoint =
-            await ref.read(authProvider.notifier).validateServerUrl(serverUrl);
-
-        // Fetch and load server config and features
-        await ref.read(serverInfoProvider.notifier).getServerInfo();
-
-        final serverInfo = ref.read(serverInfoProvider);
-        final features = serverInfo.serverFeatures;
-        final config = serverInfo.serverConfig;
-
-        isOauthEnable.value = features.oauthEnabled;
-        isPasswordLoginEnable.value = features.passwordLogin;
-        oAuthButtonLabel.value = config.oauthButtonText.isNotEmpty
-            ? config.oauthButtonText
-            : 'OAuth';
-
-        serverEndpoint.value = endpoint;
-      } on ApiException catch (e) {
-        ImmichToast.show(
-          context: context,
-          msg: e.message ?? 'login_form_api_exception'.tr(),
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
-        );
-        isOauthEnable.value = false;
-        isPasswordLoginEnable.value = true;
-        isLoadingServer.value = false;
-      } on HandshakeException {
-        ImmichToast.show(
-          context: context,
-          msg: 'login_form_handshake_exception'.tr(),
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
-        );
-        isOauthEnable.value = false;
-        isPasswordLoginEnable.value = true;
-        isLoadingServer.value = false;
-      } catch (e) {
-        ImmichToast.show(
-          context: context,
-          msg: 'login_form_server_error'.tr(),
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
-        );
-        isOauthEnable.value = false;
-        isPasswordLoginEnable.value = true;
-        isLoadingServer.value = false;
-      }
-
-      isLoadingServer.value = false;
-    }
-
-    useEffect(
-      () {
-        final serverUrl = getServerUrl();
-        if (serverUrl != null) {
-          serverEndpointController.text = serverUrl;
-        }
-        return null;
-      },
-      [],
-    );
-
-    populateTestLoginInfo() {
-      emailController.text = 'demo@immich.app';
-      passwordController.text = 'demo';
-      serverEndpointController.text = 'https://demo.immich.app';
-    }
-
-    populateTestLoginInfo1() {
-      emailController.text = 'testuser@email.com';
-      passwordController.text = 'password';
-      serverEndpointController.text = 'http://10.1.15.216:2283/api';
-    }
-
-    login() async {
+    Future<void> login() async {
       TextInput.finishAutofillContext();
-
       isLoading.value = true;
-
-      // Invalidate all api repository provider instance to take into account new access token
-      invalidateAllApiRepositoryProviders(ref);
-
       try {
-        final result = await ref.read(authProvider.notifier).login(
+        await ref.read(authProvider.notifier).login(
               emailController.text,
               passwordController.text,
             );
-
-        if (result.shouldChangePassword && !result.isAdmin) {
-          context.pushRoute(const ChangePasswordRoute());
-        } else {
-          context.replaceRoute(const TabControllerRoute());
-        }
-      } catch (error) {
+        context.replaceRoute(const TabControllerRoute());
+      } catch (_) {
         ImmichToast.show(
           context: context,
-          msg: "login_form_failed_login".tr(),
+          msg: 'login_form_failed_login'.tr(),
           toastType: ToastType.error,
           gravity: ToastGravity.TOP,
         );
@@ -206,332 +103,288 @@ class LoginForm extends HookConsumerWidget {
       }
     }
 
-    String generateRandomString(int length) {
-      const chars =
-          'AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz1234567890';
-      final random = Random.secure();
-      return String.fromCharCodes(
-        Iterable.generate(
-          length,
-          (_) => chars.codeUnitAt(random.nextInt(chars.length)),
-        ),
-      );
-    }
-
-    List<int> randomBytes(int length) {
-      final random = Random.secure();
-      return List<int>.generate(length, (i) => random.nextInt(256));
-    }
-
-    /// Per specification, the code verifier must be 43-128 characters long
-    /// and consist of characters [A-Z, a-z, 0-9, "-", ".", "_", "~"]
-    /// https://datatracker.ietf.org/doc/html/rfc7636#section-4.1
-    String randomCodeVerifier() {
-      return base64Url.encode(randomBytes(42));
-    }
-
-    Future<String> generatePKCECodeChallenge(String codeVerifier) async {
-      var bytes = utf8.encode(codeVerifier);
-      var digest = sha256.convert(bytes);
-      return base64Url.encode(digest.bytes).replaceAll('=', '');
-    }
-
-    oAuthLogin() async {
-      var oAuthService = ref.watch(oAuthServiceProvider);
-      String? oAuthServerUrl;
-
-      final state = generateRandomString(32);
-
-      final codeVerifier = randomCodeVerifier();
-      final codeChallenge = await generatePKCECodeChallenge(codeVerifier);
-
-      try {
-        oAuthServerUrl = await oAuthService.getOAuthServerUrl(
-          sanitizeUrl(serverEndpointController.text),
-          state,
-          codeChallenge,
-        );
-
-        isLoading.value = true;
-
-        // Invalidate all api repository provider instance to take into account new access token
-        invalidateAllApiRepositoryProviders(ref);
-      } catch (error, stack) {
-        log.severe('Error getting OAuth server Url: $error', stack);
-
-        ImmichToast.show(
-          context: context,
-          msg: "login_form_failed_get_oauth_server_config".tr(),
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
-        );
-        isLoading.value = false;
-        return;
-      }
-
-      if (oAuthServerUrl != null) {
-        try {
-          final loginResponseDto = await oAuthService.oAuthLogin(
-            oAuthServerUrl,
-            state,
-            codeVerifier,
-          );
-
-          if (loginResponseDto == null) {
-            return;
-          }
-
-          log.info(
-            "Finished OAuth login with response: ${loginResponseDto.userEmail}",
-          );
-
-          final isSuccess = await ref.watch(authProvider.notifier).saveAuthInfo(
-                accessToken: loginResponseDto.accessToken,
-              );
-
-          if (isSuccess) {
-            isLoading.value = false;
-            final permission = ref.watch(galleryPermissionNotifier);
-            if (permission.isGranted || permission.isLimited) {
-              ref.watch(backupProvider.notifier).resumeBackup();
-            }
-            context.replaceRoute(const TabControllerRoute());
-          }
-        } catch (error, stack) {
-          log.severe('Error logging in with OAuth: $error', stack);
-
-          ImmichToast.show(
-            context: context,
-            msg: error.toString(),
-            toastType: ToastType.error,
-            gravity: ToastGravity.TOP,
-          );
-        } finally {
-          isLoading.value = false;
-        }
-      } else {
-        ImmichToast.show(
-          context: context,
-          msg: "login_form_failed_get_oauth_server_disable".tr(),
-          toastType: ToastType.info,
-          gravity: ToastGravity.TOP,
-        );
-        isLoading.value = false;
-        return;
-      }
-    }
-
-    buildSelectServer() {
-      const buttonRadius = 25.0;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ServerEndpointInput(
-            controller: serverEndpointController,
-            focusNode: serverEndpointFocusNode,
-            onSubmit: getServerAuthSettings,
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(buttonRadius),
-                        bottomLeft: Radius.circular(buttonRadius),
-                      ),
-                    ),
-                  ),
-                  onPressed: () => context.pushRoute(const SettingsRoute()),
-                  icon: const Icon(Icons.settings_rounded),
-                  label: const Text(""),
-                ),
-              ),
-              const SizedBox(width: 1),
-              Expanded(
-                flex: 3,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.only(
-                        topRight: Radius.circular(buttonRadius),
-                        bottomRight: Radius.circular(buttonRadius),
-                      ),
-                    ),
-                  ),
-                  onPressed:
-                      isLoadingServer.value ? null : getServerAuthSettings,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text(
-                    'next',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ).tr(),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          if (isLoadingServer.value) const LoadingIcon(),
-        ],
-      );
-    }
-
-    buildVersionCompatWarning() {
-      checkVersionMismatch();
-
-      if (warningMessage.value == null) {
-        return const SizedBox.shrink();
-      }
-
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8.0),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color:
-                context.isDarkTheme ? Colors.red.shade700 : Colors.red.shade100,
-            borderRadius: const BorderRadius.all(
-              Radius.circular(8),
-            ),
-            border: Border.all(
-              color:
-                  context.isDarkTheme ? Colors.red.shade900 : Colors.red[200]!,
-            ),
-          ),
-          child: Text(
-            warningMessage.value!,
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
-    buildLogin() {
-      return AutofillGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            buildVersionCompatWarning(),
-            Text(
-              sanitizeUrl(serverEndpointController.text),
-              style: context.textTheme.displaySmall,
-              textAlign: TextAlign.center,
-            ),
-            if (isPasswordLoginEnable.value) ...[
-              const SizedBox(height: 18),
-              EmailInput(
-                controller: emailController,
-                focusNode: emailFocusNode,
-                onSubmit: passwordFocusNode.requestFocus,
-              ),
-              const SizedBox(height: 8),
-              PasswordInput(
-                controller: passwordController,
-                focusNode: passwordFocusNode,
-                onSubmit: login,
-              ),
-            ],
-
-            // Note: This used to have an AnimatedSwitcher, but was removed
-            // because of https://github.com/flutter/flutter/issues/120874
-            isLoading.value
-                ? const LoadingIcon()
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 18),
-                      if (isPasswordLoginEnable.value)
-                        LoginButton(onPressed: login),
-                      if (isOauthEnable.value) ...[
-                        if (isPasswordLoginEnable.value)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16.0,
-                            ),
-                            child: Divider(
-                              color: context.isDarkTheme
-                                  ? Colors.white
-                                  : Colors.black,
-                            ),
-                          ),
-                        OAuthLoginButton(
-                          serverEndpointController: serverEndpointController,
-                          buttonLabel: oAuthButtonLabel.value,
-                          isLoading: isLoading,
-                          onPressed: oAuthLogin,
-                        ),
-                      ],
-                    ],
-                  ),
-            if (!isOauthEnable.value && !isPasswordLoginEnable.value)
-              Center(
-                child: const Text('login_disabled').tr(),
-              ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => serverEndpoint.value = null,
-              label: const Text('back').tr(),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final serverSelectionOrLogin =
-        serverEndpoint.value == null ? buildSelectServer() : buildLogin();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
           child: Center(
             child: Container(
               constraints: const BoxConstraints(maxWidth: 300),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  SizedBox(
-                    height: constraints.maxHeight / 5,
+                  SizedBox(height: constraints.maxHeight / 6),
+                  Text(
+                    'login_title'.tr(),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      GestureDetector(
-                        onDoubleTap: () => populateTestLoginInfo(),
-                        onLongPress: () => populateTestLoginInfo1(),
-                        child: RotationTransition(
-                          turns: logoAnimationController,
-                          child: const ImmichLogo(
-                            heroTag: 'logo',
+                  const SizedBox(height: 8),
+                  Text(
+                    'login_subtitle'.tr(),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.color
+                              ?.withOpacity(0.6),
+                        ),
+                  ),
+                  const SizedBox(height: 32),
+                  AutofillGroup(
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: emailController,
+                          focusNode: emailFocusNode,
+                          decoration: roundedInputDecoration('email'.tr()),
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) =>
+                              passwordFocusNode.requestFocus(),
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: passwordController,
+                          focusNode: passwordFocusNode,
+                          obscureText: true,
+                          decoration: roundedInputDecoration('password'.tr()),
+                          onFieldSubmitted: (_) => login(),
+                        ),
+                        const SizedBox(height: 18),
+                        CustomStyledButton(
+                          onPressed: login,
+                          label: 'login_button'.tr(),
+                          isLoading: isLoading.value,
+                        ),
+                        const SizedBox(height: 12),
+                        Center(
+                          child: TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const RegisterForm(),
+                                ),
+                              );
+                            },
+                            child: Text('login_create_user'.tr()),
                           ),
                         ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8.0, bottom: 16),
-                        child: ImmichTitleText(),
-                      ),
-                    ],
-                  ),
-
-                  // Note: This used to have an AnimatedSwitcher, but was removed
-                  // because of https://github.com/flutter/flutter/issues/120874
-                  Form(
-                    key: loginFormKey,
-                    child: serverSelectionOrLogin,
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class RegisterForm extends HookConsumerWidget {
+  const RegisterForm({super.key});
+  static final _log = Logger('RegisterForm');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isStepTwo = useState(false);
+    final isKeyValid = useState(false);
+    final isFormValid = useState(false);
+
+    final keyController = useTextEditingController();
+    final emailController = useTextEditingController();
+    final passwordController = useTextEditingController();
+
+    final keyFocus = useFocusNode();
+    final emailFocus = useFocusNode();
+    final passwordFocus = useFocusNode();
+
+    final isLoading = useState(false);
+
+    void validateForm() {
+      isFormValid.value = emailController.text.trim().isNotEmpty &&
+          passwordController.text.isNotEmpty;
+    }
+
+    Future<void> handleStepOne() async {
+      if (!isKeyValid.value) return;
+      isStepTwo.value = true;
+    }
+
+    Future<void> authorizeByKey() async {
+      TextInput.finishAutofillContext();
+      isLoading.value = true;
+      try {
+        final uri = Uri.parse('https://nobat.cloud:3000/logIn');
+        final payload = {
+          'key': keyController.text.trim(),
+          'email': emailController.text.trim(),
+          'password': passwordController.text,
+          'typeOfKey': 'cloud',
+        };
+
+        _log.info('↗️  POST $uri');
+        _log.info('Payload: $payload');
+
+        final req = await HttpClient().postUrl(uri);
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(payload));
+
+        final res = await req.close();
+        final body = await res.transform(utf8.decoder).join();
+
+        _log.info('↘️  Response [${res.statusCode}]');
+        _log.info('Body: $body');
+
+        if (res.statusCode == 200) {
+          final token = jsonDecode(body)['token'];
+          ImmichToast.show(
+            context: context,
+            msg: 'auth_key_success'.tr(),
+            toastType: ToastType.success,
+          );
+          Navigator.of(context).pop();
+        } else {
+          String message;
+          try {
+            message = jsonDecode(body)['message'];
+          } catch (_) {
+            message = 'Unknown error';
+          }
+          throw HttpException('HTTP ${res.statusCode}: $message');
+        }
+      } catch (e, s) {
+        _log.severe('Key‑auth error', e, s);
+        ImmichToast.show(
+          context: context,
+          msg: 'auth_key_failed'.tr(namedArgs: {'error': e.toString()}),
+          toastType: ToastType.error,
+          gravity: ToastGravity.TOP,
         );
-      },
+      } finally {
+        isLoading.value = false;
+      }
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text('register_title'.tr()),
+        centerTitle: true,
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: AutofillGroup(
+                child: Column(
+                  children: [
+                    SizedBox(height: constraints.maxHeight / 8),
+                    Text(
+                      isStepTwo.value
+                          ? 'register_title'.tr()
+                          : 'register_step1_title'.tr(),
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      isStepTwo.value
+                          ? 'register_subtitle'.tr()
+                          : 'register_step1_subtitle'.tr(),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.color
+                                ?.withOpacity(0.6),
+                          ),
+                    ),
+                    const SizedBox(height: 32),
+
+                    if (!isStepTwo.value) ...[
+                      TextFormField(
+                        controller: keyController,
+                        focusNode: keyFocus,
+                        decoration:
+                            roundedInputDecoration('register_key'.tr()),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'[A-NP-Za-np-z0-9]'),
+                          ),
+                        ],
+                        textCapitalization: TextCapitalization.characters,
+                        maxLength: 11,
+                        buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (value) {
+                          final raw = value.replaceAll('-', '').toUpperCase();
+                          final cleaned = raw.replaceAll(RegExp(r'[O]'), '');
+                          final buffer = StringBuffer();
+                          for (int i = 0; i < cleaned.length && buffer.length < 11; i++) {
+                            if (i != 0 && i % 3 == 0) buffer.write('-');
+                            if (buffer.length < 11) buffer.write(cleaned[i]);
+                          }
+                          final formatted = buffer.toString();
+                          keyController.value = TextEditingValue(
+                            text: formatted,
+                            selection: TextSelection.collapsed(offset: formatted.length),
+                          );
+                          isKeyValid.value = formatted.length == 11;
+                        },
+                        onFieldSubmitted: (_) => handleStepOne(),
+                      ),
+                      const SizedBox(height: 18),
+                      CustomStyledButton(
+                        onPressed: isKeyValid.value ? handleStepOne : null,
+                        label: 'next_button'.tr(),
+                      ),
+                    ],
+
+                    if (isStepTwo.value) ...[
+                      TextFormField(
+                        controller: emailController,
+                        focusNode: emailFocus,
+                        decoration: roundedInputDecoration('email'.tr()),
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) => validateForm(),
+                        onFieldSubmitted: (_) => passwordFocus.requestFocus(),
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: passwordController,
+                        focusNode: passwordFocus,
+                        obscureText: true,
+                        decoration: roundedInputDecoration('password'.tr()),
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) => validateForm(),
+                        onFieldSubmitted: (_) => authorizeByKey(),
+                      ),
+                      const SizedBox(height: 18),
+                      CustomStyledButton(
+                        onPressed: isFormValid.value ? authorizeByKey : null,
+                        label: 'register_button'.tr(),
+                        isLoading: isLoading.value,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
