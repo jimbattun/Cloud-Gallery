@@ -1,5 +1,5 @@
 {
-  "name": "Immich - Backend, Frontend and ML",
+  "name": "Cloud Gallery - Backend, Frontend and ML",
   "service": "immich-server",
   "runServices": [
     "immich-server",
