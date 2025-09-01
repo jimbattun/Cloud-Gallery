@@ -72,8 +72,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<LoginResponse> login(String email, String password) async {
+    _log.info("login() start email=$email");
     final response = await _authService.login(email, password);
-    await saveAuthInfo(accessToken: response.accessToken);
+    _log.info("login() got accessToken len=${response.accessToken.length}");
+    final ok = await saveAuthInfo(accessToken: response.accessToken);
+    _log.info("login() saveAuthInfo -> $ok");
     return response;
   }
 
@@ -116,6 +119,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> saveAuthInfo({
     required String accessToken,
   }) async {
+    _log.info("saveAuthInfo() begin; endpoint=${getServerEndpoint() ?? 'null'}");
     await _apiService.setAccessToken(accessToken);
 
     await _widgetService.writeCredentials(
@@ -130,11 +134,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     UserDto? user = _userService.tryGetMyUser();
 
     try {
+      _log.info("saveAuthInfo() refreshing /users/me ... endpoint=${getServerEndpoint() ?? 'null'}");
       final serverUser =
           await _userService.refreshMyUser().timeout(_timeoutDuration);
       if (serverUser == null) {
-        _log.severe("Unable to get user information from the server.");
+        _log.severe("saveAuthInfo() refreshMyUser -> NULL");
       } else {
+        _log.info("saveAuthInfo() refreshMyUser OK id=${serverUser.id} email=${serverUser.email} name=${serverUser.name}");
         // If the user information is successfully retrieved, update the store
         // Due to the flow of the code, this will always happen on first login
         user = serverUser;
@@ -144,23 +150,24 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     } on ApiException catch (error, stackTrace) {
       if (error.code == 401) {
-        _log.severe("Unauthorized access, token likely expired. Logging out.");
+        _log.severe("saveAuthInfo() API 401 -> will logout");
         return false;
       }
       _log.severe(
-        "Error getting user information from the server [API EXCEPTION]",
+        "saveAuthInfo() API error getting /users/me",
+        error,
         stackTrace,
       );
     } catch (error, stackTrace) {
       _log.severe(
-        "Error getting user information from the server [CATCH ALL]",
+        "saveAuthInfo() CATCH ALL while getting /users/me",
         error,
         stackTrace,
       );
 
       if (kDebugMode) {
         debugPrint(
-          "Error getting user information from the server [CATCH ALL] $error $stackTrace",
+          "saveAuthInfo() CATCH ALL $error $stackTrace",
         );
       }
     }
@@ -168,6 +175,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     // If the user is null, the login was not successful
     // and we don't have a local copy of the user from a prior successful login
     if (user == null) {
+      _log.severe("saveAuthInfo() FAILED: user is null; auth state will NOT be updated");
       return false;
     }
 
@@ -181,6 +189,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       profileImagePath: user.profileImagePath,
     );
 
+    _log.info("saveAuthInfo() updated auth state: email=${state.userEmail}, name=${state.name}");
     return true;
   }
 

@@ -23,7 +23,7 @@ enum AppSettingsEnum<T> {
   colorfulInterface<bool>(
     StoreKey.colorfulInterface,
     "colorfulInterface",
-    true,
+    false,
   ),
   tilesPerRow<int>(StoreKey.tilesPerRow, "tilesPerRow", 4),
   dynamicLayout<bool>(StoreKey.dynamicLayout, "dynamicLayout", false),
@@ -31,12 +31,12 @@ enum AppSettingsEnum<T> {
   uploadErrorNotificationGracePeriod<int>(
     StoreKey.uploadErrorNotificationGracePeriod,
     "uploadErrorNotificationGracePeriod",
-    2,
+    5,
   ),
   backgroundBackupTotalProgress<bool>(
     StoreKey.backgroundBackupTotalProgress,
     "backgroundBackupTotalProgress",
-    true,
+    false,
   ),
   backgroundBackupSingleProgress<bool>(
     StoreKey.backgroundBackupSingleProgress,

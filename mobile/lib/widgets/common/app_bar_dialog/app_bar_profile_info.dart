@@ -8,11 +8,14 @@ import 'package:immich_mobile/providers/upload_profile_image.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/widgets/common/immich_loading_indicator.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
+import 'package:logging/logging.dart';
 
 class AppBarProfileInfoBox extends HookConsumerWidget {
   const AppBarProfileInfoBox({
     super.key,
   });
+
+  static final _log = Logger('AppBarProfileInfoBox');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,6 +23,17 @@ class AppBarProfileInfoBox extends HookConsumerWidget {
     final uploadProfileImageStatus =
         ref.watch(uploadProfileImageProvider).status;
     final user = ref.watch(currentUserProvider);
+
+    // Prefer freshly fetched currentUser; fallback to authState
+    final String displayName = (user?.name?.isNotEmpty ?? false)
+        ? user!.name
+        : (authState.name.isNotEmpty ? authState.name : '');
+    final String displayEmail = (user?.email?.isNotEmpty ?? false)
+        ? user!.email
+        : (authState.userEmail.isNotEmpty ? authState.userEmail : '');
+
+    // Diagnostic log to verify what we render
+    _log.info('build: user=${user?.email}/${user?.name} auth=${authState.userEmail}/${authState.name} render=${displayEmail}/${displayName}');
 
     buildUserProfileImage() {
       if (user == null) {
@@ -113,14 +127,14 @@ class AppBarProfileInfoBox extends HookConsumerWidget {
             ),
           ),
           title: Text(
-            authState.name,
+            displayName,
             style: context.textTheme.titleMedium?.copyWith(
               color: context.primaryColor,
               fontWeight: FontWeight.w500,
             ),
           ),
           subtitle: Text(
-            authState.userEmail,
+            displayEmail,
             style: context.textTheme.bodySmall?.copyWith(
               color: context.colorScheme.onSurfaceSecondary,
             ),

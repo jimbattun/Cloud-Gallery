@@ -5,8 +5,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/widgets/forms/login/login_form.dart';
-import 'package:immich_mobile/routing/router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher_string.dart';
+import 'package:easy_localization/easy_localization.dart';
+
+String getPrivacyUrl(BuildContext context) {
+  final locale = context.locale.languageCode;
+  if (locale == 'ru') {
+    return 'https://myclick.app/privacy/cloudgallery_ru.html';
+  } else {
+    return 'https://myclick.app/privacy/cloudgallery_en.html';
+  }
+}
 
 @RoutePage()
 class LoginPage extends HookConsumerWidget {
@@ -16,52 +26,48 @@ class LoginPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appVersion = useState('0.0.0');
 
-    getAppInfo() async {
-      PackageInfo packageInfo = await PackageInfo.fromPlatform();
-      appVersion.value = packageInfo.version;
-    }
-
-    useEffect(
-      () {
-        getAppInfo();
-        return null;
-      },
-    );
+    useEffect(() {
+      PackageInfo.fromPlatform()
+          .then((p) => appVersion.value = p.version);
+      return null;
+    }, const []);
 
     return Scaffold(
       body: LoginForm(),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 16.0),
-          child: SizedBox(
-            height: 50,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'v${appVersion.value}',
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // версия приложения
+              Text(
+                'v${appVersion.value}',
+                style: TextStyle(
+                  color: context.colorScheme.onSurfaceSecondary,
+                  //fontWeight: FontWeight.bold,
+                  fontFamily: 'Inconsolata',
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // ссылка на политику
+              GestureDetector(
+                onTap: () => launchUrlString(
+                  getPrivacyUrl(context),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: Text('profile_drawer_privacy'.tr(),
                   style: TextStyle(
-                    color: context.colorScheme.onSurfaceSecondary,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: "Inconsolata",
+                    color: context.primaryColor,
+                    //fontWeight: FontWeight,
+                    //decoration: TextDecoration.underline,
+                    fontFamily: 'Inconsolata',
                   ),
                 ),
-                const Text(' '),
-                GestureDetector(
-                  child: Text(
-                    'Logs',
-                    style: TextStyle(
-                      color: context.primaryColor,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: "Inconsolata",
-                    ),
-                  ),
-                  onTap: () {
-                    context.pushRoute(const AppLogRoute());
-                  },
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

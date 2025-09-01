@@ -16,10 +16,10 @@ extension WidgetError: LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .noLogin:
-      return "Login to Immich"
+      return "Login to Cloud Gallery"
 
     case .fetchFailed:
-      return "Unable to connect to your Immich instance"
+      return "Unable to connect to your Cloud Gallery instance"
 
     case .albumNotFound:
       return "Album not found"

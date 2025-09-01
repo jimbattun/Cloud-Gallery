@@ -13,8 +13,8 @@ enum ImmichColorPreset {
   slateGray
 }
 
-const ImmichColorPreset defaultColorPreset = ImmichColorPreset.indigo;
-const String defaultColorPresetName = "indigo";
+const ImmichColorPreset defaultColorPreset = ImmichColorPreset.orange;
+const String defaultColorPresetName = "orange";
 
 const Color immichBrandColorLight = Color(0xFF4150AF);
 const Color immichBrandColorDark = Color(0xFFACCBFA);

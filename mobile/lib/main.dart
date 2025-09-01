@@ -73,7 +73,7 @@ Future<void> initApp() async {
 
   await DynamicTheme.fetchSystemPalette();
 
-  final log = Logger("ImmichErrorLogger");
+  final log = Logger("ErrorLogger");
 
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
@@ -176,7 +176,7 @@ class ImmichAppState extends ConsumerState<ImmichApp>
     final deepLinkHandler = ref.read(deepLinkServiceProvider);
     final currentRouteName = ref.read(currentRouteNameProvider.notifier).state;
 
-    if (deepLink.uri.scheme == "immich") {
+    if (deepLink.uri.scheme == "cloudgallery") {
       final proposedRoute = await deepLinkHandler.handleScheme(
         deepLink,
         currentRouteName == SplashScreenRoute.name,
@@ -185,7 +185,7 @@ class ImmichAppState extends ConsumerState<ImmichApp>
       return proposedRoute;
     }
 
-    if (deepLink.uri.host == "my.immich.app") {
+    if (deepLink.uri.host == "my.cloudgallery.app") {
       final proposedRoute = await deepLinkHandler.handleMyImmichApp(
         deepLink,
         currentRouteName == SplashScreenRoute.name,
@@ -234,7 +234,7 @@ class ImmichAppState extends ConsumerState<ImmichApp>
         localeProvider.overrideWithValue(context.locale),
       ],
       child: MaterialApp.router(
-        title: 'Immich',
+        title: 'CloudGallery',
         debugShowCheckedModeBanner: true,
         localizationsDelegates: context.localizationDelegates,
         supportedLocales: context.supportedLocales,

@@ -2,7 +2,7 @@ name: immich_mobile
 description: Cloud Gallery -  backup media file on mobile phone
 
 publish_to: 'none'
-version: 1.1.0+1
+version: 1.0.2+1
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -146,7 +146,7 @@ flutter_launcher_icons:
   adaptive_icon_foreground: 'assets/immich-logo-android-adaptive-icon.png'
   image_path_ios: 'assets/immich-logo-w-bg.png'
   android: 'ic_launcher'
-  ios: false
+  ios: true
   remove_alpha_ios: true
 
 analyzer:

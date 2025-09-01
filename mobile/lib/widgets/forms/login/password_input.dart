@@ -7,12 +7,18 @@ class PasswordInput extends HookConsumerWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final Function()? onSubmit;
+  final List<String>? autofillHints;
+  final bool? autocorrect;
+  final bool? enableSuggestions;
 
   const PasswordInput({
     super.key,
     required this.controller,
     this.focusNode,
     this.onSubmit,
+    this.autofillHints,
+    this.autocorrect,
+    this.enableSuggestions,
   });
 
   @override
@@ -39,7 +45,9 @@ class PasswordInput extends HookConsumerWidget {
           ),
         ),
       ),
-      autofillHints: const [AutofillHints.password],
+      autofillHints: autofillHints ?? const [AutofillHints.password],
+      autocorrect: autocorrect ?? true,
+      enableSuggestions: enableSuggestions ?? true,
       keyboardType: TextInputType.text,
       onFieldSubmitted: (_) => onSubmit?.call(),
       focusNode: focusNode,

@@ -10,6 +10,7 @@ import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/backup/manual_upload.provider.dart';
 import 'package:immich_mobile/providers/locale_provider.dart';
+import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -18,9 +19,12 @@ import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_profile_info
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_server_info.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:immich_mobile/providers/subscription_expiry.provider.dart';
+import 'package:logging/logging.dart';
 
 /// Диалог, раскрывающийся из AppBar: профиль, сервер и хранение.
 class ImmichAppBarDialog extends HookConsumerWidget {
+  static final _log = Logger('ImmichAppBarDialog');
   const ImmichAppBarDialog({super.key});
 
   // ──────────────────────────────────────────────────────────────
@@ -83,6 +87,9 @@ class ImmichAppBarDialog extends HookConsumerWidget {
     ref.watch(localeProvider);
     final BackUpState backupState = ref.watch(backupProvider);
     final user = ref.watch(currentUserProvider);
+    final auth = ref.watch(authProvider);
+    _log.info('AppBarDialog.build: auth=${auth.userEmail}/${auth.name} user=${user?.email}/${user?.name} ' 
+             'diskUse=${backupState.serverInfo.diskUse} diskSize=${backupState.serverInfo.diskSize}');
 
     // UI helpers
     final bool isHorizontal = !context.isMobile;
@@ -92,17 +99,36 @@ class ImmichAppBarDialog extends HookConsumerWidget {
 
     // side-effects: запрашиваем свежие данные
     useEffect(() {
-      ref.read(backupProvider.notifier).updateDiskInfo();
-      ref.read(currentUserProvider.notifier).refresh();
+      _log.info('AppBarDialog.useEffect(init): serverInfo -> updateDiskInfo -> refresh');
+      () async {
+        try {
+          await ref.read(serverInfoProvider.notifier).getServerInfo();
+        } catch (e, s) {
+          _log.warning('getServerInfo failed', e, s);
+        }
+        try {
+          await ref.read(backupProvider.notifier).updateDiskInfo();
+        } catch (e, s) {
+          _log.warning('updateDiskInfo failed', e, s);
+        }
+        try {
+          await ref.read(currentUserProvider.notifier).refresh();
+        } catch (e, s) {
+          _log.warning('refresh currentUser failed', e, s);
+        }
+      }();
       return null;
     }, const []);
 
-    // логика истечения квоты + задержка 500 мс
-    final bool quotaExpiredGlobal = (user?.quotaSizeInBytes ?? 0) == 0;
+    // единый статус подписки + задержка для предотвращения флапов
+    final subscriptionStatus = ref.watch(subscriptionStatusProvider);
+    final bool isExpiredGlobal = subscriptionStatus == SubscriptionStatus.expired;
+
     useEffect(() {
-      if (quotaExpiredGlobal) {
+      if (isExpiredGlobal) {
         bool mounted = true;
-        Future.delayed(const Duration(milliseconds: 500)).then((_) {
+        const delay = Duration(milliseconds: 2000); // увеличенная задержка
+        Future.delayed(delay).then((_) {
           if (mounted) showExpiredWarning.value = true;
         });
         return () => mounted = false;
@@ -110,7 +136,7 @@ class ImmichAppBarDialog extends HookConsumerWidget {
         showExpiredWarning.value = false;
       }
       return null;
-    }, [quotaExpiredGlobal]);
+    }, [isExpiredGlobal]);
 
     // ─────────── маленькие билдер-функции ───────────
     Widget buildTopRow() => Align(
@@ -188,7 +214,7 @@ class ImmichAppBarDialog extends HookConsumerWidget {
 
       // выбираем subtitle, чтобы UI не дёргался
       Widget subtitleWidget;
-      if (quotaExpiredGlobal) {
+      if (isExpiredGlobal) {
         subtitleWidget = showExpiredWarning.value
             ? Padding(
                 padding: const EdgeInsets.only(top: 8),
