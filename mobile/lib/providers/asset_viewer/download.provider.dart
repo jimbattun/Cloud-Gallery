@@ -1,14 +1,16 @@
+import 'dart:async';
+
 import 'package:background_downloader/background_downloader.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/entities/asset.entity.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/models/download/download_state.model.dart';
 import 'package:immich_mobile/models/download/livephotos_medatada.model.dart';
 import 'package:immich_mobile/services/album.service.dart';
 import 'package:immich_mobile/services/download.service.dart';
-import 'package:immich_mobile/entities/asset.entity.dart';
 import 'package:immich_mobile/services/share.service.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 import 'package:immich_mobile/widgets/common/share_dialog.dart';
@@ -18,17 +20,14 @@ class DownloadStateNotifier extends StateNotifier<DownloadState> {
   final ShareService _shareService;
   final AlbumService _albumService;
 
-  DownloadStateNotifier(
-    this._downloadService,
-    this._shareService,
-    this._albumService,
-  ) : super(
-          const DownloadState(
-            downloadStatus: TaskStatus.complete,
-            showProgress: false,
-            taskProgress: <String, DownloadInfo>{},
-          ),
-        ) {
+  DownloadStateNotifier(this._downloadService, this._shareService, this._albumService)
+    : super(
+        const DownloadState(
+          downloadStatus: TaskStatus.complete,
+          showProgress: false,
+          taskProgress: <String, DownloadInfo>{},
+        ),
+      ) {
     _downloadService.onImageDownloadStatus = _downloadImageCallback;
     _downloadService.onVideoDownloadStatus = _downloadVideoCallback;
     _downloadService.onLivePhotoDownloadStatus = _downloadLivePhotoCallback;
@@ -62,8 +61,7 @@ class DownloadStateNotifier extends StateNotifier<DownloadState> {
         if (update.task.metaData.isEmpty) {
           return;
         }
-        final livePhotosId =
-            LivePhotosMetadata.fromJson(update.task.metaData).id;
+        final livePhotosId = LivePhotosMetadata.fromJson(update.task.metaData).id;
         _downloadService.saveLivePhotos(update.task, livePhotosId);
         _onDownloadComplete(update.task.taskId);
         break;
@@ -132,9 +130,7 @@ class DownloadStateNotifier extends StateNotifier<DownloadState> {
       );
 
       if (state.taskProgress.isEmpty) {
-        state = state.copyWith(
-          showProgress: false,
-        );
+        state = state.copyWith(showProgress: false);
       }
       _albumService.refreshDeviceAlbums();
     });
@@ -160,18 +156,16 @@ class DownloadStateNotifier extends StateNotifier<DownloadState> {
     }
 
     if (state.taskProgress.isEmpty) {
-      state = state.copyWith(
-        showProgress: false,
-      );
+      state = state.copyWith(showProgress: false);
     }
   }
 
   void shareAsset(Asset asset, BuildContext context) async {
-    showDialog(
-      context: context,
-      builder: (BuildContext buildContext) {
-        _shareService.shareAsset(asset, context).then(
-          (bool status) {
+    unawaited(
+      showDialog(
+        context: context,
+        builder: (BuildContext buildContext) {
+          _shareService.shareAsset(asset, context).then((bool status) {
             if (!status) {
               ImmichToast.show(
                 context: context,
@@ -181,21 +175,20 @@ class DownloadStateNotifier extends StateNotifier<DownloadState> {
               );
             }
             buildContext.pop();
-          },
-        );
-        return const ShareDialog();
-      },
-      barrierDismissible: false,
-      useRootNavigator: false,
+          });
+          return const ShareDialog();
+        },
+        barrierDismissible: false,
+        useRootNavigator: false,
+      ),
     );
   }
 }
 
-final downloadStateProvider =
-    StateNotifierProvider<DownloadStateNotifier, DownloadState>(
+final downloadStateProvider = StateNotifierProvider<DownloadStateNotifier, DownloadState>(
   ((ref) => DownloadStateNotifier(
-        ref.watch(downloadServiceProvider),
-        ref.watch(shareServiceProvider),
-        ref.watch(albumServiceProvider),
-      )),
+    ref.watch(downloadServiceProvider),
+    ref.watch(shareServiceProvider),
+    ref.watch(albumServiceProvider),
+  )),
 );

@@ -16,7 +16,12 @@ class DuplicatesApi {
 
   final ApiClient apiClient;
 
-  /// Performs an HTTP 'DELETE /duplicates/{id}' operation and returns the [Response].
+  /// Delete a duplicate
+  ///
+  /// Delete a single duplicate asset specified by its ID.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
   /// Parameters:
   ///
   /// * [String] id (required):
@@ -46,6 +51,10 @@ class DuplicatesApi {
     );
   }
 
+  /// Delete a duplicate
+  ///
+  /// Delete a single duplicate asset specified by its ID.
+  ///
   /// Parameters:
   ///
   /// * [String] id (required):
@@ -56,7 +65,12 @@ class DuplicatesApi {
     }
   }
 
-  /// Performs an HTTP 'DELETE /duplicates' operation and returns the [Response].
+  /// Delete duplicates
+  ///
+  /// Delete multiple duplicate assets specified by their IDs.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
   /// Parameters:
   ///
   /// * [BulkIdsDto] bulkIdsDto (required):
@@ -85,6 +99,10 @@ class DuplicatesApi {
     );
   }
 
+  /// Delete duplicates
+  ///
+  /// Delete multiple duplicate assets specified by their IDs.
+  ///
   /// Parameters:
   ///
   /// * [BulkIdsDto] bulkIdsDto (required):
@@ -95,7 +113,11 @@ class DuplicatesApi {
     }
   }
 
-  /// Performs an HTTP 'GET /duplicates' operation and returns the [Response].
+  /// Retrieve duplicates
+  ///
+  /// Retrieve a list of duplicate assets available to the authenticated user.
+  ///
+  /// Note: This method returns the HTTP [Response].
   Future<Response> getAssetDuplicatesWithHttpInfo() async {
     // ignore: prefer_const_declarations
     final apiPath = r'/duplicates';
@@ -121,6 +143,9 @@ class DuplicatesApi {
     );
   }
 
+  /// Retrieve duplicates
+  ///
+  /// Retrieve a list of duplicate assets available to the authenticated user.
   Future<List<DuplicateResponseDto>?> getAssetDuplicates() async {
     final response = await getAssetDuplicatesWithHttpInfo();
     if (response.statusCode >= HttpStatus.badRequest) {

@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' as domain;
 import 'package:immich_mobile/entities/album.entity.dart';
 import 'package:immich_mobile/entities/android_device_asset.entity.dart';
 import 'package:immich_mobile/entities/asset.entity.dart';
@@ -14,7 +15,6 @@ import 'package:immich_mobile/entities/etag.entity.dart';
 import 'package:immich_mobile/entities/ios_device_asset.entity.dart';
 import 'package:immich_mobile/infrastructure/entities/device_asset.entity.dart';
 import 'package:immich_mobile/infrastructure/entities/exif.entity.dart';
-import 'package:immich_mobile/infrastructure/entities/log.entity.dart';
 import 'package:immich_mobile/infrastructure/entities/store.entity.dart';
 import 'package:immich_mobile/infrastructure/entities/user.entity.dart';
 import 'package:isar/isar.dart';
@@ -48,7 +48,6 @@ abstract final class TestUtils {
         UserSchema,
         BackupAlbumSchema,
         DuplicatedAssetSchema,
-        LoggerMessageSchema,
         ETagSchema,
         AndroidDeviceAssetSchema,
         IOSDeviceAssetSchema,
@@ -73,11 +72,7 @@ abstract final class TestUtils {
     List<Override> overrides = const [],
     List<ProviderObserver>? observers,
   }) {
-    final container = ProviderContainer(
-      parent: parent,
-      overrides: overrides,
-      observers: observers,
-    );
+    final container = ProviderContainer(parent: parent, overrides: overrides, observers: observers);
 
     // Dispose on test end
     addTearDown(container.dispose);
@@ -94,23 +89,22 @@ abstract final class TestUtils {
 
   // Workaround till the following issue is resolved
   // https://github.com/dart-lang/test/issues/2307
-  static T fakeAsync<T>(
-    Future<T> Function(FakeAsync _) callback, {
-    DateTime? initialTime,
-  }) {
+  static T fakeAsync<T>(Future<T> Function(FakeAsync _) callback, {DateTime? initialTime}) {
     late final T result;
     Object? error;
     StackTrace? stack;
     FakeAsync(initialTime: initialTime).run((FakeAsync async) {
       bool shouldPump = true;
       unawaited(
-        callback(async).then<void>(
-          (value) => result = value,
-          onError: (e, s) {
-            error = e;
-            stack = s;
-          },
-        ).whenComplete(() => shouldPump = false),
+        callback(async)
+            .then<void>(
+              (value) => result = value,
+              onError: (e, s) {
+                error = e;
+                stack = s;
+              },
+            )
+            .whenComplete(() => shouldPump = false),
       );
 
       while (shouldPump) {
@@ -122,5 +116,44 @@ abstract final class TestUtils {
       Error.throwWithStackTrace(error!, stack!);
     }
     return result;
+  }
+
+  static domain.RemoteAsset createRemoteAsset({required String id, int? width, int? height, String? ownerId}) {
+    return domain.RemoteAsset(
+      id: id,
+      checksum: 'checksum1',
+      ownerId: ownerId ?? 'owner1',
+      name: 'test.jpg',
+      type: domain.AssetType.image,
+      createdAt: DateTime(2024, 1, 1),
+      updatedAt: DateTime(2024, 1, 1),
+      durationInSeconds: 0,
+      isFavorite: false,
+      width: width,
+      height: height,
+    );
+  }
+
+  static domain.LocalAsset createLocalAsset({
+    required String id,
+    String? remoteId,
+    int? width,
+    int? height,
+    int orientation = 0,
+  }) {
+    return domain.LocalAsset(
+      id: id,
+      remoteId: remoteId,
+      checksum: 'checksum1',
+      name: 'test.jpg',
+      type: domain.AssetType.image,
+      createdAt: DateTime(2024, 1, 1),
+      updatedAt: DateTime(2024, 1, 1),
+      durationInSeconds: 0,
+      isFavorite: false,
+      width: width,
+      height: height,
+      orientation: orientation,
+    );
   }
 }

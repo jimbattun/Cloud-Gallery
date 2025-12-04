@@ -7,9 +7,10 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 
-class TimelineHeader extends ConsumerWidget {
+class TimelineHeader extends HookConsumerWidget {
   final Bucket bucket;
   final HeaderType header;
   final double height;
@@ -42,28 +43,11 @@ class TimelineHeader extends ConsumerWidget {
     }
 
     final date = (bucket as TimeBucket).date;
-
-    List<BaseAsset> bucketAssets;
-    try {
-      bucketAssets = ref
-          .watch(timelineServiceProvider)
-          .getAssets(assetOffset, bucket.assetCount);
-    } catch (e) {
-      bucketAssets = <BaseAsset>[];
-    }
-
-    final isAllSelected = ref.watch(bucketSelectionProvider(bucketAssets));
-    final isMonthHeader =
-        header == HeaderType.month || header == HeaderType.monthAndDay;
-    final isDayHeader =
-        header == HeaderType.day || header == HeaderType.monthAndDay;
+    final isMonthHeader = header == HeaderType.month || header == HeaderType.monthAndDay;
+    final isDayHeader = header == HeaderType.day || header == HeaderType.monthAndDay;
 
     return Padding(
-      padding: EdgeInsets.only(
-        top: isMonthHeader ? 8.0 : 0.0,
-        left: 12.0,
-        right: 12.0,
-      ),
+      padding: EdgeInsets.only(top: isMonthHeader ? 8.0 : 0.0, left: 12.0, right: 12.0),
       child: SizedBox(
         height: height,
         child: Column(
@@ -74,47 +58,22 @@ class TimelineHeader extends ConsumerWidget {
               Row(
                 children: [
                   Text(
-                    _formatMonth(context, date),
+                    toBeginningOfSentenceCase(_formatMonth(context, date)),
                     style: context.textTheme.labelLarge?.copyWith(fontSize: 24),
                   ),
                   const Spacer(),
-                  if (header != HeaderType.monthAndDay)
-                    _BulkSelectIconButton(
-                      isAllSelected: isAllSelected,
-                      onPressed: () {
-                        ref
-                            .read(multiSelectProvider.notifier)
-                            .toggleBucketSelection(
-                              assetOffset,
-                              bucket.assetCount,
-                            );
-                        ref.read(hapticFeedbackProvider.notifier).heavyImpact();
-                      },
-                    ),
+                  if (header != HeaderType.monthAndDay) _BulkSelectIconButton(bucket: bucket, assetOffset: assetOffset),
                 ],
               ),
             if (isDayHeader)
               Row(
                 children: [
                   Text(
-                    _formatDay(context, date),
-                    style: context.textTheme.labelLarge?.copyWith(
-                      fontSize: 15,
-                    ),
+                    toBeginningOfSentenceCase(_formatDay(context, date)),
+                    style: context.textTheme.labelLarge?.copyWith(fontSize: 15),
                   ),
                   const Spacer(),
-                  _BulkSelectIconButton(
-                    isAllSelected: isAllSelected,
-                    onPressed: () {
-                      ref
-                          .read(multiSelectProvider.notifier)
-                          .toggleBucketSelection(
-                            assetOffset,
-                            bucket.assetCount,
-                          );
-                      ref.read(hapticFeedbackProvider.notifier).heavyImpact();
-                    },
-                  ),
+                  _BulkSelectIconButton(bucket: bucket, assetOffset: assetOffset),
                 ],
               ),
           ],
@@ -125,29 +84,33 @@ class TimelineHeader extends ConsumerWidget {
 }
 
 class _BulkSelectIconButton extends ConsumerWidget {
-  final bool isAllSelected;
-  final VoidCallback onPressed;
+  final Bucket bucket;
+  final int assetOffset;
 
-  const _BulkSelectIconButton({
-    required this.isAllSelected,
-    required this.onPressed,
-  });
+  const _BulkSelectIconButton({required this.bucket, required this.assetOffset});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return IconButton(
-      onPressed: onPressed,
-      icon: isAllSelected
-          ? Icon(
-              Icons.check_circle_rounded,
-              size: 26,
-              color: context.primaryColor,
-            )
-          : Icon(
-              Icons.check_circle_outline_rounded,
-              size: 26,
-              color: context.colorScheme.onSurfaceSecondary,
-            ),
-    );
+    List<BaseAsset> bucketAssets;
+    try {
+      bucketAssets = ref.watch(timelineServiceProvider).getAssets(assetOffset, bucket.assetCount);
+    } catch (e) {
+      bucketAssets = <BaseAsset>[];
+    }
+
+    final isReadonlyModeEnabled = ref.watch(readonlyModeProvider);
+    final isAllSelected = ref.watch(bucketSelectionProvider(bucketAssets));
+
+    return isReadonlyModeEnabled
+        ? const SizedBox.shrink()
+        : IconButton(
+            onPressed: () {
+              ref.read(multiSelectProvider.notifier).toggleBucketSelection(assetOffset, bucket.assetCount);
+              ref.read(hapticFeedbackProvider.notifier).heavyImpact();
+            },
+            icon: isAllSelected
+                ? Icon(Icons.check_circle_rounded, size: 26, color: context.primaryColor)
+                : Icon(Icons.check_circle_outline_rounded, size: 26, color: context.colorScheme.onSurfaceSecondary),
+          );
   }
 }

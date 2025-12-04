@@ -1,15 +1,6 @@
-enum GroupAssetsBy {
-  day,
-  month,
-  none;
-}
+enum GroupAssetsBy { day, month, auto, none }
 
-enum HeaderType {
-  none,
-  month,
-  day,
-  monthAndDay;
-}
+enum HeaderType { none, month, day, monthAndDay }
 
 class Bucket {
   final int assetCount;

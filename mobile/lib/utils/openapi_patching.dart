@@ -17,16 +17,8 @@ dynamic upgradeDto(dynamic value, String targetType) {
       break;
     case 'ServerConfigDto':
       if (value is Map) {
-        addDefault(
-          value,
-          'mapLightStyleUrl',
-          'https://tiles.immich.cloud/v1/style/light.json',
-        );
-        addDefault(
-          value,
-          'mapDarkStyleUrl',
-          'https://tiles.immich.cloud/v1/style/dark.json',
-        );
+        addDefault(value, 'mapLightStyleUrl', 'https://tiles.immich.cloud/v1/style/light.json');
+        addDefault(value, 'mapDarkStyleUrl', 'https://tiles.immich.cloud/v1/style/dark.json');
       }
     case 'UserResponseDto':
       if (value is Map) {
@@ -36,6 +28,7 @@ dynamic upgradeDto(dynamic value, String targetType) {
     case 'AssetResponseDto':
       if (value is Map) {
         addDefault(value, 'visibility', 'timeline');
+        addDefault(value, 'createdAt', DateTime.now().toIso8601String());
       }
       break;
     case 'UserAdminResponseDto':
@@ -46,6 +39,21 @@ dynamic upgradeDto(dynamic value, String targetType) {
     case 'LoginResponseDto':
       if (value is Map) {
         addDefault(value, 'isOnboarded', false);
+      }
+      break;
+    case 'SyncUserV1':
+      if (value is Map) {
+        addDefault(value, 'profileChangedAt', DateTime.now().toIso8601String());
+        addDefault(value, 'hasProfileImage', false);
+      }
+    case 'ServerFeaturesDto':
+      if (value is Map) {
+        addDefault(value, 'ocr', false);
+      }
+      break;
+    case 'MemoriesResponse':
+      if (value is Map) {
+        addDefault(value, 'duration', 5);
       }
       break;
   }

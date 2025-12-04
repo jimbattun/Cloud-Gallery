@@ -26,6 +26,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 @RoutePage()
 class NativeVideoViewerPage extends HookConsumerWidget {
+  static final log = Logger('NativeVideoViewer');
   final Asset asset;
   final bool showControls;
   final int playbackDelayFactor;
@@ -59,9 +60,9 @@ class NativeVideoViewerPage extends HookConsumerWidget {
     // Used to show the placeholder during hero animations for remote videos to avoid a stutter
     final isVisible = useState(Platform.isIOS && asset.isLocal);
 
-    final log = Logger('NativeVideoViewerPage');
-
     final isCasting = ref.watch(castProvider.select((c) => c.isCasting));
+
+    final isVideoReady = useState(false);
 
     Future<VideoSource?> createSource() async {
       if (!context.mounted) {
@@ -76,10 +77,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
             throw Exception('No file found for the video');
           }
 
-          final source = await VideoSource.init(
-            path: file.path,
-            type: VideoSourceType.file,
-          );
+          final source = await VideoSource.init(path: file.path, type: VideoSourceType.file);
           return source;
         }
 
@@ -88,8 +86,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         final isOriginalVideo = ref
             .read(appSettingsServiceProvider)
             .getSetting<bool>(AppSettingsEnum.loadOriginalVideo);
-        final String postfixUrl =
-            isOriginalVideo ? 'original' : 'video/playback';
+        final String postfixUrl = isOriginalVideo ? 'original' : 'video/playback';
         final String videoUrl = asset.livePhotoVideoId != null
             ? '$serverEndpoint/assets/${asset.livePhotoVideoId}/$postfixUrl'
             : '$serverEndpoint/assets/${asset.remoteId}/$postfixUrl';
@@ -101,31 +98,24 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         );
         return source;
       } catch (error) {
-        log.severe(
-          'Error creating video source for asset ${asset.fileName}: $error',
-        );
+        log.severe('Error creating video source for asset ${asset.fileName}: $error');
         return null;
       }
     }
 
     final videoSource = useMemoized<Future<VideoSource?>>(() => createSource());
     final aspectRatio = useState<double?>(asset.aspectRatio);
-    useMemoized(
-      () async {
-        if (!context.mounted || aspectRatio.value != null) {
-          return null;
-        }
+    useMemoized(() async {
+      if (!context.mounted || aspectRatio.value != null) {
+        return null;
+      }
 
-        try {
-          aspectRatio.value =
-              await ref.read(assetServiceProvider).getAspectRatio(asset);
-        } catch (error) {
-          log.severe(
-            'Error getting aspect ratio for asset ${asset.fileName}: $error',
-          );
-        }
-      },
-    );
+      try {
+        aspectRatio.value = await ref.read(assetServiceProvider).getAspectRatio(asset);
+      } catch (error) {
+        log.severe('Error getting aspect ratio for asset ${asset.fileName}: $error');
+      }
+    });
 
     void checkIfBuffering() {
       if (!context.mounted) {
@@ -133,11 +123,11 @@ class NativeVideoViewerPage extends HookConsumerWidget {
       }
 
       final videoPlayback = ref.read(videoPlaybackValueProvider);
-      if ((isBuffering.value ||
-              videoPlayback.state == VideoPlaybackState.initializing) &&
+      if ((isBuffering.value || videoPlayback.state == VideoPlaybackState.initializing) &&
           videoPlayback.state != VideoPlaybackState.buffering) {
-        ref.read(videoPlaybackValueProvider.notifier).value =
-            videoPlayback.copyWith(state: VideoPlaybackState.buffering);
+        ref.read(videoPlaybackValueProvider.notifier).value = videoPlayback.copyWith(
+          state: VideoPlaybackState.buffering,
+        );
       }
     }
 
@@ -151,7 +141,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
       interval: const Duration(milliseconds: 100),
       maxWaitTime: const Duration(milliseconds: 200),
     );
-    ref.listen(videoPlayerControlsProvider, (oldControls, newControls) async {
+    ref.listen(videoPlayerControlsProvider, (oldControls, newControls) {
       final playerController = controller.value;
       if (playerController == null) {
         return;
@@ -162,28 +152,14 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         return;
       }
 
-      final oldSeek = (oldControls?.position ?? 0) ~/ 1;
-      final newSeek = newControls.position ~/ 1;
+      final oldSeek = oldControls?.position.inMilliseconds;
+      final newSeek = newControls.position.inMilliseconds;
       if (oldSeek != newSeek || newControls.restarted) {
         seekDebouncer.run(() => playerController.seekTo(newSeek));
       }
 
       if (oldControls?.pause != newControls.pause || newControls.restarted) {
-        // Make sure the last seek is complete before pausing or playing
-        // Otherwise, `onPlaybackPositionChanged` can receive outdated events
-        if (seekDebouncer.isActive) {
-          await seekDebouncer.drain();
-        }
-
-        try {
-          if (newControls.pause) {
-            await playerController.pause();
-          } else {
-            await playerController.play();
-          }
-        } catch (error) {
-          log.severe('Error pausing or playing video: $error');
-        }
+        unawaited(_onPauseChange(context, playerController, seekDebouncer, newControls.pause));
       }
     });
 
@@ -193,12 +169,16 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         return;
       }
 
-      final videoPlayback =
-          VideoPlaybackValue.fromNativeController(videoController);
+      final videoPlayback = VideoPlaybackValue.fromNativeController(videoController);
       ref.read(videoPlaybackValueProvider.notifier).value = videoPlayback;
 
+      isVideoReady.value = true;
+
       try {
-        await videoController.play();
+        final autoPlayVideo = ref.read(appSettingsServiceProvider).getSetting<bool>(AppSettingsEnum.autoPlayVideo);
+        if (autoPlayVideo) {
+          await videoController.play();
+        }
         await videoController.setVolume(0.9);
       } catch (error) {
         log.severe('Error playing video: $error');
@@ -211,8 +191,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         return;
       }
 
-      final videoPlayback =
-          VideoPlaybackValue.fromNativeController(videoController);
+      final videoPlayback = VideoPlaybackValue.fromNativeController(videoController);
       if (videoPlayback.state == VideoPlaybackState.playing) {
         // Sync with the controls playing
         WakelockPlus.enable();
@@ -221,8 +200,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         WakelockPlus.disable();
       }
 
-      ref.read(videoPlaybackValueProvider.notifier).status =
-          videoPlayback.state;
+      ref.read(videoPlaybackValueProvider.notifier).status = videoPlayback.state;
     }
 
     void onPlaybackPositionChanged() {
@@ -241,8 +219,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
         return;
       }
 
-      ref.read(videoPlaybackValueProvider.notifier).position =
-          Duration(seconds: playbackInfo.position);
+      ref.read(videoPlaybackValueProvider.notifier).position = Duration(milliseconds: playbackInfo.position);
 
       // Check if the video is buffering
       if (playbackInfo.status == PlaybackStatus.playing) {
@@ -261,18 +238,14 @@ class NativeVideoViewerPage extends HookConsumerWidget {
       }
 
       if (videoController.playbackInfo?.status == PlaybackStatus.stopped &&
-          !ref
-              .read(appSettingsServiceProvider)
-              .getSetting<bool>(AppSettingsEnum.loopVideo)) {
+          !ref.read(appSettingsServiceProvider).getSetting<bool>(AppSettingsEnum.loopVideo)) {
         ref.read(isPlayingMotionVideoProvider.notifier).playing = false;
       }
     }
 
     void removeListeners(NativeVideoPlayerController controller) {
-      controller.onPlaybackPositionChanged
-          .removeListener(onPlaybackPositionChanged);
-      controller.onPlaybackStatusChanged
-          .removeListener(onPlaybackStatusChanged);
+      controller.onPlaybackPositionChanged.removeListener(onPlaybackPositionChanged);
+      controller.onPlaybackStatusChanged.removeListener(onPlaybackStatusChanged);
       controller.onPlaybackReady.removeListener(onPlaybackReady);
       controller.onPlaybackEnded.removeListener(onPlaybackEnded);
     }
@@ -294,13 +267,13 @@ class NativeVideoViewerPage extends HookConsumerWidget {
       nc.onPlaybackReady.addListener(onPlaybackReady);
       nc.onPlaybackEnded.addListener(onPlaybackEnded);
 
-      nc.loadVideoSource(source).catchError((error) {
-        log.severe('Error loading video source: $error');
-      });
-      final loopVideo = ref
-          .read(appSettingsServiceProvider)
-          .getSetting<bool>(AppSettingsEnum.loopVideo);
-      nc.setLoop(loopVideo);
+      unawaited(
+        nc.loadVideoSource(source).catchError((error) {
+          log.severe('Error loading video source: $error');
+        }),
+      );
+      final loopVideo = ref.read(appSettingsServiceProvider).getSetting<bool>(AppSettingsEnum.loopVideo);
+      unawaited(nc.setLoop(loopVideo));
 
       controller.value = nc;
       Timer(const Duration(milliseconds: 200), checkIfBuffering);
@@ -332,57 +305,51 @@ class NativeVideoViewerPage extends HookConsumerWidget {
       // This delay seems like a hacky way to resolve underlying bugs in video
       // playback, but other resolutions failed thus far
       Timer(
-          Platform.isIOS
-              ? Duration(milliseconds: 300 * playbackDelayFactor)
-              : imageToVideo
-                  ? Duration(milliseconds: 200 * playbackDelayFactor)
-                  : Duration(milliseconds: 400 * playbackDelayFactor), () {
-        if (!context.mounted) {
-          return;
-        }
-
-        currentAsset.value = value;
-        if (currentAsset.value == asset) {
-          onPlaybackReady();
-        }
-      });
-    });
-
-    useEffect(
-      () {
-        // If opening a remote video from a hero animation, delay visibility to avoid a stutter
-        final timer = isVisible.value
-            ? null
-            : Timer(
-                const Duration(milliseconds: 300),
-                () => isVisible.value = true,
-              );
-
-        return () {
-          timer?.cancel();
-          final playerController = controller.value;
-          if (playerController == null) {
+        Platform.isIOS
+            ? Duration(milliseconds: 300 * playbackDelayFactor)
+            : imageToVideo
+            ? Duration(milliseconds: 200 * playbackDelayFactor)
+            : Duration(milliseconds: 400 * playbackDelayFactor),
+        () {
+          if (!context.mounted) {
             return;
           }
-          removeListeners(playerController);
-          playerController.stop().catchError((error) {
-            log.fine('Error stopping video: $error');
-          });
 
-          WakelockPlus.disable();
-        };
-      },
-      const [],
-    );
+          currentAsset.value = value;
+          if (currentAsset.value == asset) {
+            onPlaybackReady();
+          }
+        },
+      );
+    });
+
+    useEffect(() {
+      // If opening a remote video from a hero animation, delay visibility to avoid a stutter
+      final timer = isVisible.value ? null : Timer(const Duration(milliseconds: 300), () => isVisible.value = true);
+
+      return () {
+        timer?.cancel();
+        final playerController = controller.value;
+        if (playerController == null) {
+          return;
+        }
+        removeListeners(playerController);
+        playerController.stop().catchError((error) {
+          log.fine('Error stopping video: $error');
+        });
+
+        WakelockPlus.disable();
+      };
+    }, const []);
 
     useOnAppLifecycleStateChange((_, state) async {
       if (state == AppLifecycleState.resumed && shouldPlayOnForeground.value) {
-        controller.value?.play();
+        await controller.value?.play();
       } else if (state == AppLifecycleState.paused) {
         final videoPlaying = await controller.value?.isPlaying();
         if (videoPlaying ?? true) {
           shouldPlayOnForeground.value = true;
-          controller.value?.pause();
+          await controller.value?.pause();
         } else {
           shouldPlayOnForeground.value = false;
         }
@@ -393,7 +360,7 @@ class NativeVideoViewerPage extends HookConsumerWidget {
       children: [
         // This remains under the video to avoid flickering
         // For motion videos, this is the image portion of the asset
-        Center(key: ValueKey(asset.id), child: image),
+        if (!isVideoReady.value || asset.isMotionPhoto) Center(key: ValueKey(asset.id), child: image),
         if (aspectRatio.value != null && !isCasting)
           Visibility.maintain(
             key: ValueKey(asset),
@@ -403,17 +370,43 @@ class NativeVideoViewerPage extends HookConsumerWidget {
               child: AspectRatio(
                 key: ValueKey(asset),
                 aspectRatio: aspectRatio.value!,
-                child: isCurrent
-                    ? NativeVideoPlayerView(
-                        key: ValueKey(asset),
-                        onViewReady: initController,
-                      )
-                    : null,
+                child: isCurrent ? NativeVideoPlayerView(key: ValueKey(asset), onViewReady: initController) : null,
               ),
             ),
           ),
         if (showControls) const Center(child: CustomVideoPlayerControls()),
       ],
     );
+  }
+
+  Future<void> _onPauseChange(
+    BuildContext context,
+    NativeVideoPlayerController controller,
+    Debouncer seekDebouncer,
+    bool isPaused,
+  ) async {
+    if (!context.mounted) {
+      return;
+    }
+
+    // Make sure the last seek is complete before pausing or playing
+    // Otherwise, `onPlaybackPositionChanged` can receive outdated events
+    if (seekDebouncer.isActive) {
+      await seekDebouncer.drain();
+    }
+
+    if (!context.mounted) {
+      return;
+    }
+
+    try {
+      if (isPaused) {
+        await controller.pause();
+      } else {
+        await controller.play();
+      }
+    } catch (error) {
+      log.severe('Error pausing or playing video: $error');
+    }
   }
 }
